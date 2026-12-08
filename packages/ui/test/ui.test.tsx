@@ -767,3 +767,26 @@ describe("GIF search attribution and gallery rule", () => {
     expect(screen.getByTestId("publish-blocked").textContent).toContain("KLIPY");
   });
 });
+
+describe("VideoTrimBar", () => {
+  it("moves the video fragment independently and keeps it inside the clip", async () => {
+    const { VideoTrimBar } = await import("../src/components/VideoTrimBar");
+    const { fireEvent, render, screen } = await import("@testing-library/react");
+    const changes: number[] = [];
+    render(
+      <VideoTrimBar
+        durationMs={10_000}
+        startMs={2000}
+        windowMs={5000}
+        isBusy={false}
+        onChangeStart={(ms) => changes.push(ms)}
+        labels={{ title: "Parte del video", sliderAria: "Posición" }}
+      />
+    );
+    expect(screen.getByTestId("video-trim-readout").textContent).toBe("2.0s – 7.0s / 10.0s");
+    const slider = screen.getByTestId("video-trim-slider") as HTMLInputElement;
+    expect(slider.max).toBe("5000");
+    fireEvent.change(slider, { target: { value: "4000" } });
+    expect(changes).toEqual([4000]);
+  });
+});

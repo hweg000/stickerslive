@@ -1158,3 +1158,26 @@ textarea {
   margin-top: 2px;
   padding: 6px 16px;
 }
+
+/* Video fragment picker (video sticker + separate sound) */
+.stik-video-trim-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stik-video-trim-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stik-video-track {
+  flex: none;
+  width: 100%;
+  height: 28px;
+  background: repeating-linear-gradient(90deg, #2a2540 0 14px, #3a3354 14px 16px);
+}

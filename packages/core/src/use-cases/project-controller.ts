@@ -1,4 +1,4 @@
-import { clampVolume, defaultTrimForDuration, validateAudioTrim } from "../domain/audio-trim";
+import { clampVideoStart, clampVolume, defaultTrimForDuration, validateAudioTrim } from "../domain/audio-trim";
 import { StikSoundError } from "../domain/errors";
 import { LIMITS } from "../domain/limits";
 import { assertSafeZipEntryPath, sanitizeExportName, validateProjectManifest } from "../domain/schema-validator";
@@ -276,7 +276,22 @@ export class ProjectController {
       maxAudioMsOverride
     );
     const defaultTrim = defaultTrimForDuration(audio.duration_ms, maxAudioMs);
-    const existingSticker = state.manifest.stickers[0];
+    let existingSticker = state.manifest.stickers[0];
+    // Replacing a video's own sound: keep the part of the clip that was in use.
+    const prevAudio = state.manifest.audios[0];
+    const prevAssoc = state.manifest.associations[0];
+    if (
+      existingSticker &&
+      isVideoFormat(existingSticker.format) &&
+      source.type !== "video-track" &&
+      prevAudio?.source.type === "video-track" &&
+      prevAssoc
+    ) {
+      existingSticker = {
+        ...existingSticker,
+        edit: { ...existingSticker.edit, video_start_ms: prevAssoc.start_ms }
+      };
+    }
     const nextAssociations: Association[] = existingSticker
       ? [
           {
@@ -292,6 +307,7 @@ export class ProjectController {
       manifest: {
         ...state.manifest,
         project: { ...state.manifest.project, updated_at: nowUtcIso() },
+        stickers: existingSticker ? [existingSticker, ...state.manifest.stickers.slice(1)] : state.manifest.stickers,
         audios: [audio],
         associations: nextAssociations,
         active_association_id: nextAssociations[0]?.id ?? null
@@ -652,7 +668,11 @@ export class ProjectController {
       stickerWidth: sticker.width,
       stickerHeight: sticker.height,
       // Sound from the clip itself: render the same part of the clip. Other sound: clip from its start.
-      videoOffsetMs: audio.source.type === "video-track" ? assoc.start_ms : 0,
+      // Other sound: the fragment the user picked on the video bar.
+      videoOffsetMs:
+        audio.source.type === "video-track"
+          ? assoc.start_ms
+          : clampVideoStart(sticker.edit.video_start_ms ?? 0, expectedDurationMs, sticker.duration_ms ?? 0),
       minDurationMs: expectedDurationMs,
       audioBytes,
       audioFormat: audio.format,

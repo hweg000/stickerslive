@@ -7,6 +7,7 @@ import {
   LOCALE_NATIVE_NAMES,
   ProjectController,
   SUPPORTED_LOCALES,
+  clampVideoStart,
   computeSquareCrop,
   clampCropZoom,
   CROP_ZOOM_MAX,
@@ -33,6 +34,7 @@ import ptLocale from "../locales/pt.json";
 import ruLocale from "../locales/ru.json";
 import zhLocale from "../locales/zh.json";
 import { TimelineTrimBar } from "./TimelineTrimBar";
+import { VideoTrimBar } from "./VideoTrimBar";
 import { SoundBrowser, type SoundSearchFn } from "./SoundBrowser";
 import { GifBrowser, type GifSearchResult, type GifSource } from "./GifBrowser";
 import { MAX_RECORDING_MS, canRecordAudio, startRecording, type ActiveRecording } from "./recording";
@@ -189,7 +191,15 @@ export const StikSoundMinimalApp: React.FC<StikSoundMinimalAppProps> = ({
   const stickerIsVideo = Boolean(sticker) && isVideoFormat(sticker!.format);
   // Sound taken from the clip itself: the trim window also picks which part of the clip is used.
   const audioFromVideo = audio?.source.type === "video-track";
-  const videoOffsetMs = stickerIsVideo && audioFromVideo ? assoc?.start_ms ?? 0 : 0;
+  const audioWindowMs = assoc ? Math.max(0, assoc.end_ms - assoc.start_ms) : 0;
+  const videoDurationMs = stickerIsVideo ? sticker?.duration_ms ?? 0 : 0;
+  // Separate sound: the user picks the video fragment on its own bar (same length as the audio window).
+  const showVideoTrim = stickerIsVideo && Boolean(audio) && !audioFromVideo && videoDurationMs > 0;
+  const videoOffsetMs = !stickerIsVideo
+    ? 0
+    : audioFromVideo
+      ? assoc?.start_ms ?? 0
+      : clampVideoStart(sticker?.edit.video_start_ms ?? 0, audioWindowMs, videoDurationMs);
 
   const stickerFile = sticker?.file;
   const stickerFormat = sticker?.format;
@@ -617,6 +627,16 @@ export const StikSoundMinimalApp: React.FC<StikSoundMinimalAppProps> = ({
       setProject((prev) =>
         controller.updateAudioEdit(prev, { start_ms: startMs, end_ms: endMs }, effectiveMaxAudioMs)
       );
+      setErrorMessage(null);
+    } catch (err) {
+      handleError(err);
+    }
+  };
+
+  const handleVideoStartChange = (startMs: number) => {
+    setReadyArtifact(null);
+    try {
+      setProject((prev) => controller.updateStickerEdit(prev, { video_start_ms: Math.max(0, Math.round(startMs)) }));
       setErrorMessage(null);
     } catch (err) {
       handleError(err);
@@ -1228,6 +1248,17 @@ export const StikSoundMinimalApp: React.FC<StikSoundMinimalAppProps> = ({
         >
           {errorMessage ?? statusMessage}
         </div>
+      )}
+
+      {showVideoTrim && !changingAudio && (
+        <VideoTrimBar
+          durationMs={videoDurationMs}
+          startMs={videoOffsetMs}
+          windowMs={audioWindowMs}
+          isBusy={isBusy}
+          onChangeStart={handleVideoStartChange}
+          labels={{ title: copy.videoTrimTitle, sliderAria: copy.videoTrimAria }}
+        />
       )}
 
       <TimelineTrimBar
