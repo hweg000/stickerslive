@@ -6,3 +6,4 @@ export {
 } from "./components/TimelineTrimBar";
 export type { GalleryClient, GalleryItem } from "./components/Gallery";
 export type { GifSource, GifSearchResult } from "./components/GifBrowser";
+export * from "./components/VideoTrimBar";

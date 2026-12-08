@@ -35,6 +35,11 @@ export interface StickerEdit {
   matte_color?: string;
   crop_x?: number;
   crop_y?: number;
+  /**
+   * Video stickers with a separate sound: where in the clip the used fragment starts (ms).
+   * Its length follows the selected audio window.
+   */
+  video_start_ms?: number;
 }
 
 export interface StickerAsset {

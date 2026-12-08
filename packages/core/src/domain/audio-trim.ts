@@ -74,3 +74,13 @@ export function clampVolume(volume: number): number {
   if (!Number.isFinite(volume)) return 1;
   return Math.max(0, Math.min(1, volume));
 }
+
+/**
+ * Start (ms) of the video fragment, kept so that a window of `windowMs` fits inside the clip.
+ * Clips shorter than the window start at 0 (they loop while rendering).
+ */
+export function clampVideoStart(desiredStartMs: number, windowMs: number, videoDurationMs: number): number {
+  if (!Number.isFinite(desiredStartMs) || videoDurationMs <= 0) return 0;
+  const maxStart = Math.max(0, Math.round(videoDurationMs) - Math.max(0, Math.round(windowMs)));
+  return Math.max(0, Math.min(Math.round(desiredStartMs), maxStart));
+}

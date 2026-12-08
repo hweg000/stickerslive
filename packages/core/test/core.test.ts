@@ -4,6 +4,7 @@ import {
   ProjectController,
   SUPPORTED_LOCALES,
   StikSoundError,
+  clampVideoStart,
   computeSquareCrop,
   createProject,
   defaultTrimForDuration,
@@ -349,5 +350,67 @@ describe("packages/core domain and use cases", () => {
       }
       expect(err.getLocalized(loc).title.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("video fragment with a separate sound", () => {
+  it("clampVideoStart keeps the window inside the clip", () => {
+    expect(clampVideoStart(3000, 5000, 10_000)).toBe(3000);
+    expect(clampVideoStart(8000, 5000, 10_000)).toBe(5000);
+    expect(clampVideoStart(-50, 5000, 10_000)).toBe(0);
+    expect(clampVideoStart(2000, 5000, 3000)).toBe(0);
+    expect(clampVideoStart(Number.NaN, 5000, 10_000)).toBe(0);
+  });
+
+  it("renders the chosen part of the clip, independent from the audio trim", async () => {
+    const offsets: number[] = [];
+    const ctrl = new ProjectController(
+      makeFakeEngine({
+        async probeImage() {
+          return { format: "mp4", width: 512, height: 512, has_alpha: false, animated: true, frame_count: 300, duration_ms: 10_000 };
+        },
+        async renderVideo(req) {
+          offsets.push(req.videoOffsetMs ?? -1);
+          return {
+            bytes: new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70]),
+            mimeType: "video/mp4",
+            extension: "mp4",
+            durationMs: req.endMs - req.startMs,
+            hasAlpha: false
+          };
+        }
+      })
+    );
+    let project = createProject("Clip");
+    project = await ctrl.importSticker(project, new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70]), "clip.mp4");
+    // 30 s audio (fake engine: 4-byte payload), use 12 s..17 s of it
+    project = await ctrl.importAudioFile(project, new Uint8Array([1, 2, 3, 4]), "song.mp3");
+    project = ctrl.updateAudioEdit(project, { start_ms: 12_000, end_ms: 17_000 }, 10_000);
+    project = ctrl.updateStickerEdit(project, { video_start_ms: 3000 });
+    await ctrl.exportProject(project, "video-mp4", 10_000);
+    // Out-of-range start is clamped so the 5 s window fits in the 10 s clip
+    project = ctrl.updateStickerEdit(project, { video_start_ms: 9000 });
+    await ctrl.exportProject(project, "video-mp4", 10_000);
+    expect(offsets).toEqual([3000, 5000]);
+  });
+
+  it("accepts video_start_ms in saved projects and rejects invalid values", () => {
+    const project = createProject("x");
+    const base = {
+      id: "stk_1",
+      file: "assets/stk_1.mp4",
+      source_name: "a.mp4",
+      format: "mp4",
+      width: 512,
+      height: 512,
+      has_alpha: false,
+      animated: true,
+      duration_ms: 10_000,
+      edit: { fit: "contain", offset_x: 0, offset_y: 0, scale: 1, stroke: "none", video_start_ms: 2500 }
+    };
+    const ok = { ...project.manifest, stickers: [base] };
+    expect(() => validateProjectManifest(ok)).not.toThrow();
+    const bad = { ...project.manifest, stickers: [{ ...base, edit: { ...base.edit, video_start_ms: -1 } }] };
+    expect(() => validateProjectManifest(bad)).toThrow();
   });
 });
